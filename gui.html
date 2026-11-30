@@ -1,0 +1,607 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MaybeGambit</title>
+<style>
+  :root {
+    --board: min(92vw, 600px);
+    --light: #eeeed2;
+    --dark: #769656;
+    --highlight: #f6f669;
+    --bg: #1b1a17;
+    --panel: #2a2925;
+    --line: #3a3833;
+    --ink: #e8e6e3;
+    --muted: #a8a49b;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+
+  .app {
+    display: flex;
+    gap: 22px;
+    align-items: flex-start;
+    justify-content: center;
+    flex-wrap: wrap;
+    padding: 24px;
+  }
+
+  #board {
+    width: var(--board);
+    height: var(--board);
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    grid-template-rows: repeat(8, minmax(0, 1fr));
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+    user-select: none;
+  }
+
+  #board.busy { cursor: progress; }
+
+  .square {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  .square.light { background-color: var(--light); }
+  .square.dark { background-color: var(--dark); }
+
+  .square.last {
+    background-image: linear-gradient(rgba(246, 246, 105, 0.45), rgba(246, 246, 105, 0.45));
+  }
+
+  .square.selected {
+    background-image: linear-gradient(rgba(246, 246, 105, 0.68), rgba(246, 246, 105, 0.68));
+  }
+
+  .square.dot::before {
+    content: "";
+    position: absolute;
+    width: 30%;
+    height: 30%;
+    border-radius: 50%;
+    background: rgba(15, 20, 10, 0.32);
+    z-index: 1;
+  }
+
+  .square.capture::before {
+    content: "";
+    position: absolute;
+    inset: 7%;
+    border-radius: 50%;
+    border: 6px solid rgba(15, 20, 10, 0.28);
+    z-index: 1;
+  }
+
+  .square.check::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle, rgba(220, 40, 40, 0.55), transparent 68%);
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  .piece {
+    position: relative;
+    z-index: 2;
+    font-family: "Apple Symbols", "Segoe UI Symbol", "Noto Sans Symbols 2", sans-serif;
+    font-size: calc(var(--board) / 8 * 0.8);
+    line-height: 1;
+    pointer-events: none;
+  }
+
+  .piece.white {
+    color: #fafaf5;
+    -webkit-text-stroke: 1.5px #2e2b26;
+  }
+
+  .piece.black {
+    color: #2b2925;
+    -webkit-text-stroke: 1px #0f0e0c;
+  }
+
+  .coord {
+    position: absolute;
+    z-index: 3;
+    font-size: 10px;
+    font-weight: 700;
+    opacity: 0.65;
+    pointer-events: none;
+  }
+
+  .coord.file { right: 4px; bottom: 2px; }
+  .coord.rank { left: 4px; top: 2px; }
+  .light .coord { color: #6d7a4a; }
+  .dark .coord { color: #eef0d6; }
+
+  .panel {
+    width: 260px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 22px;
+    letter-spacing: -0.02em;
+  }
+
+  #meta {
+    margin: 4px 0 0;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .status-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 14px;
+  }
+
+  #status.thinking { color: #d8c56a; }
+
+  .eval-wrap {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  #eval { color: var(--ink); }
+
+  .modes {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+
+  .modes button {
+    padding: 8px 2px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: #33312d;
+    color: #c9c5bb;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .modes button:hover { background: #3c3a35; }
+
+  .modes button.active {
+    background: #3f6f45;
+    border-color: #4a8151;
+    color: #fff;
+  }
+
+  #new {
+    background: #3f6f45;
+    color: #fff;
+    border: 0;
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+
+  #new:hover { background: #4a8151; }
+
+  .moves {
+    height: 220px;
+    overflow-y: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13px;
+    line-height: 1.7;
+    color: #c9c5bb;
+    background: #22211e;
+    border-radius: 8px;
+    padding: 8px 10px;
+  }
+
+  .hint {
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: #8d897f;
+  }
+
+  .modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.55);
+    display: grid;
+    place-items: center;
+    z-index: 10;
+  }
+
+  .modal.hidden { display: none; }
+
+  .promo {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px 20px 20px;
+    text-align: center;
+  }
+
+  .promo p { margin: 0 0 10px; font-size: 14px; color: var(--muted); }
+
+  .promo button {
+    width: 60px;
+    height: 60px;
+    margin: 0 4px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #35332e;
+    color: #fafaf5;
+    font-family: "Apple Symbols", "Segoe UI Symbol", "Noto Sans Symbols 2", sans-serif;
+    font-size: 36px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .promo button:hover { background: #45423b; }
+
+  @media (max-width: 720px) {
+    .app { padding: 14px; }
+    .panel { width: min(92vw, 600px); }
+    .moves { height: 140px; }
+  }
+</style>
+</head>
+<body>
+  <div class="app">
+    <div id="board"></div>
+
+    <aside class="panel">
+      <header>
+        <h1>MaybeGambit</h1>
+        <p id="meta">loading&hellip;</p>
+      </header>
+
+      <div class="status-row">
+        <span id="status">Loading&hellip;</span>
+        <span class="eval-wrap" title="From White's perspective">eval <b id="eval">&mdash;</b></span>
+      </div>
+
+      <div class="modes" id="modes" aria-label="Game mode">
+        <button data-mode="white">White</button>
+        <button data-mode="black">Black</button>
+        <button data-mode="engine">Watch</button>
+      </div>
+
+      <button id="new">New game</button>
+      <div id="moves" class="moves"></div>
+      <p class="hint">Click a piece, then a highlighted square. Pawn promotion asks which piece. Watch lets the engine play both sides.</p>
+    </aside>
+  </div>
+
+  <div id="promo" class="modal hidden">
+    <div class="promo">
+      <p>Promote to</p>
+      <button data-piece="q" title="Queen">&#9819;</button>
+      <button data-piece="r" title="Rook">&#9820;</button>
+      <button data-piece="b" title="Bishop">&#9821;</button>
+      <button data-piece="n" title="Knight">&#9822;</button>
+    </div>
+  </div>
+
+<script>
+  const GLYPHS = { p: "\u265F", n: "\u265E", b: "\u265D", r: "\u265C", q: "\u265B", k: "\u265A" };
+  const FILES = "abcdefgh";
+
+  const boardEl = document.getElementById("board");
+  const statusEl = document.getElementById("status");
+  const evalEl = document.getElementById("eval");
+  const metaEl = document.getElementById("meta");
+  const movesEl = document.getElementById("moves");
+  const promoEl = document.getElementById("promo");
+
+  let state = null;
+  let selected = null;
+  let promotions = [];
+  let busy = false;
+  let busyText = "Updating\u2026";
+  let error = "";
+  let epoch = 0;
+  let switching = false;
+  let drawnOrientation = null;
+
+  function buildBoard() {
+    boardEl.innerHTML = "";
+    const whiteView = state.orientation === "white";
+    const files = whiteView ? [0, 1, 2, 3, 4, 5, 6, 7] : [7, 6, 5, 4, 3, 2, 1, 0];
+    const ranks = whiteView ? [7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7];
+
+    ranks.forEach((rank, row) => {
+      files.forEach((file, col) => {
+        const square = FILES[file] + (rank + 1);
+        const el = document.createElement("div");
+        el.className = "square " + ((file + rank) % 2 === 0 ? "dark" : "light");
+        el.dataset.square = square;
+
+        if (row === 7) {
+          const coord = document.createElement("span");
+          coord.className = "coord file";
+          coord.textContent = FILES[file];
+          el.appendChild(coord);
+        }
+        if (col === 0) {
+          const coord = document.createElement("span");
+          coord.className = "coord rank";
+          coord.textContent = rank + 1;
+          el.appendChild(coord);
+        }
+
+        el.addEventListener("click", () => onSquare(square));
+        boardEl.appendChild(el);
+      });
+    });
+    drawnOrientation = state.orientation;
+  }
+
+  function parseFen(fen) {
+    const board = {};
+    const rows = fen.split(" ")[0].split("/");
+    rows.forEach((row, index) => {
+      const rank = 8 - index;
+      let file = 0;
+      for (const char of row) {
+        if (char >= "1" && char <= "8") {
+          file += Number(char);
+        } else {
+          board[FILES[file] + rank] = char;
+          file += 1;
+        }
+      }
+    });
+    return board;
+  }
+
+  function isHumanPiece(piece) {
+    if (!piece || !state.human) return false;
+    return (piece === piece.toUpperCase()) === (state.human === "white");
+  }
+
+  function render() {
+    if (!state) return;
+    if (state.orientation !== drawnOrientation) buildBoard();
+
+    const board = parseFen(state.fen);
+    const destinations = new Set();
+    if (selected) {
+      for (const uci of state.legal) {
+        if (uci.slice(0, 2) === selected) destinations.add(uci.slice(2, 4));
+      }
+    }
+
+    for (const el of boardEl.children) {
+      const square = el.dataset.square;
+      el.classList.remove("last", "selected", "check", "dot", "capture");
+      const oldPiece = el.querySelector(".piece");
+      if (oldPiece) oldPiece.remove();
+
+      if (state.last) {
+        const from = state.last.slice(0, 2);
+        const to = state.last.slice(2, 4);
+        if (square === from || square === to) el.classList.add("last");
+      }
+
+      if (square === selected) el.classList.add("selected");
+
+      if (state.check) {
+        const king = state.turn === "white" ? "K" : "k";
+        if (board[square] === king) el.classList.add("check");
+      }
+
+      if (destinations.has(square)) {
+        el.classList.add(board[square] ? "capture" : "dot");
+      }
+
+      if (board[square]) {
+        const span = document.createElement("span");
+        span.className = "piece " + (board[square] === board[square].toUpperCase() ? "white" : "black");
+        span.textContent = GLYPHS[board[square].toLowerCase()];
+        el.appendChild(span);
+      }
+    }
+
+    boardEl.classList.toggle("busy", busy);
+    statusEl.textContent = error || (busy ? busyText : state.status);
+    statusEl.classList.toggle("thinking", busy && !error);
+    evalEl.textContent = state.eval == null
+      ? "\u2014"
+      : (state.eval >= 0 ? "+" : "") + state.eval.toFixed(2);
+    const who = state.mode === "engine" ? "engine vs engine" : `you are ${state.mode}`;
+    metaEl.textContent = `iteration ${state.iteration} \u00b7 ${who}`;
+
+    for (const button of document.querySelectorAll("#modes button")) {
+      button.classList.toggle("active", button.dataset.mode === state.mode);
+    }
+
+    movesEl.innerHTML = "";
+    for (let i = 0; i < state.moves.length; i += 2) {
+      const line = document.createElement("div");
+      line.textContent = `${i / 2 + 1}. ${state.moves[i]}${state.moves[i + 1] ? " " + state.moves[i + 1] : ""}`;
+      movesEl.appendChild(line);
+    }
+    movesEl.scrollTop = movesEl.scrollHeight;
+  }
+
+  function onSquare(square) {
+    if (busy || !state || state.result || state.mode === "engine") return;
+
+    const board = parseFen(state.fen);
+
+    if (selected) {
+      const candidates = state.legal.filter(
+        (uci) => uci.slice(0, 2) === selected && uci.slice(2, 4) === square
+      );
+      if (candidates.length > 1) {
+        promotions = candidates;
+        promoEl.classList.remove("hidden");
+        return;
+      }
+      if (candidates.length === 1) {
+        sendMove(candidates[0]);
+        return;
+      }
+    }
+
+    selected = isHumanPiece(board[square]) && square !== selected ? square : null;
+    render();
+  }
+
+  async function request(url, options) {
+    const response = await fetch(url, options);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "request failed");
+    return data;
+  }
+
+  async function apply(promise, thinking = false, myEpoch = epoch) {
+    busy = true;
+    busyText = thinking ? "Engine thinking\u2026" : "Updating\u2026";
+    error = "";
+    render();
+
+    let data = null;
+    try {
+      data = await promise;
+    } catch (problem) {
+      if (myEpoch === epoch) {
+        error = problem.message;
+        try {
+          data = await request("/state");
+        } catch (_) {
+          // keep the old state; the error message explains what happened
+        }
+      }
+    } finally {
+      if (myEpoch === epoch) {
+        if (data) state = data;
+        busy = false;
+        render();
+      }
+    }
+  }
+
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  async function runEngine(myEpoch) {
+    while (myEpoch === epoch && !error && state.engine_turn && !state.result) {
+      await apply(request("/engine", { method: "POST" }), true, myEpoch);
+      if (myEpoch !== epoch || error || state.result || !state.engine_turn) break;
+      if (state.mode === "engine") await sleep(350);
+    }
+  }
+
+  async function sendMove(uci) {
+    if (busy || !state || state.result) return;
+    const myEpoch = epoch;
+    selected = null;
+    promotions = [];
+    promoEl.classList.add("hidden");
+
+    await apply(request("/move", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uci })
+    }), false, myEpoch);
+
+    if (myEpoch === epoch && !error && state.engine_turn) await runEngine(myEpoch);
+  }
+
+  async function newGame() {
+    if (switching) return;
+    switching = true;
+    epoch += 1;
+    const myEpoch = epoch;
+    selected = null;
+    promotions = [];
+    promoEl.classList.add("hidden");
+
+    await apply(request("/new", { method: "POST" }), false, myEpoch);
+    switching = false;
+
+    if (myEpoch === epoch && !error && state.engine_turn) await runEngine(myEpoch);
+  }
+
+  async function setMode(mode) {
+    if (switching || (state && state.mode === mode)) return;
+    switching = true;
+    epoch += 1;
+    const myEpoch = epoch;
+    selected = null;
+    promotions = [];
+    promoEl.classList.add("hidden");
+
+    await apply(request("/new", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode })
+    }), false, myEpoch);
+    switching = false;
+
+    if (myEpoch === epoch && !error && state.engine_turn) await runEngine(myEpoch);
+  }
+
+  document.getElementById("new").addEventListener("click", newGame);
+
+  document.querySelectorAll("#modes button").forEach((button) => {
+    button.addEventListener("click", () => setMode(button.dataset.mode));
+  });
+
+  promoEl.querySelectorAll("button").forEach((button) => {
+    button.addEventListener("click", () => {
+      const piece = button.dataset.piece;
+      const uci = promotions.find((candidate) => candidate.slice(4) === piece);
+      promotions = [];
+      promoEl.classList.add("hidden");
+      if (uci) sendMove(uci);
+      else render();
+    });
+  });
+
+  async function load() {
+    try {
+      state = await request("/state");
+    } catch (problem) {
+      statusEl.textContent = problem.message;
+      return;
+    }
+    render();
+    if (state.engine_turn) await runEngine(epoch);
+  }
+
+  load();
+</script>
+</body>
+</html>

@@ -2,9 +2,9 @@
 
 A small AlphaZero-style chess engine in Python that learns by playing itself.
 
-It is built to be read: under 700 lines of code, no tricks, no external
-engine, no opening book. The network starts from random weights and gets
-better only from self-play.
+It is built to be read: about 900 lines of Python plus one small HTML page,
+no tricks, no external engine, no opening book. The network starts from random
+weights and gets better only from self-play.
 
 ## Install
 
@@ -62,6 +62,26 @@ python play.py --engine-vs-engine  # watch it play itself
 ```
 
 Moves can be typed as SAN (`Nf3`) or UCI (`g1f3`, `e7e8q`).
+
+## GUI
+
+Prefer clicking to typing? Start the browser board:
+
+```bash
+python gui.py
+```
+
+It serves a page on `127.0.0.1` and opens it automatically. You get legal-move
+dots, last-move and check highlights, the evaluation (always from White's
+perspective), and the move list. Use the **White / Black / Watch** buttons to
+switch sides or watch the engine play itself; changing modes starts a new game.
+It uses the same checkpoint as `play.py` and needs no extra packages.
+
+```bash
+python gui.py --color black --sims 800
+python gui.py --watch --sims 200
+python gui.py --port 8001 --no-browser
+```
 
 ## How it works
 
@@ -127,6 +147,8 @@ default iteration (20 games, 100 simulations/move) takes on the order of
 | `selfplay.py` | Plays one self-play game, returns training examples |
 | `train.py` | Self-play → train → save loop |
 | `play.py` | Play against a checkpoint |
+| `gui.py` | Local web server for the browser board |
+| `gui.html` | The board, styles, and click handling |
 | `config.py` | Default hyperparameters |
 
 ## Things to try
