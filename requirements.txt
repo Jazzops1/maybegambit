@@ -1,0 +1,4 @@
+torch>=2.2
+python-chess>=1.999
+numpy>=1.24
+tqdm>=4.66
